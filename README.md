@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 # EventEase — Event Management & Seat Booking System
 
 A modern, full-stack web application for discovering campus and community events, reserving seats with overbooking protection, generating printable digital E-Tickets, and managing events/bookings/inquiries through an Admin Control Center.
@@ -104,3 +105,6 @@ EventManagementSystem/
    ```powershell
    python -m unittest discover -s tests -v
    ```
+=======
+# EventManagementSystem_STR
+>>>>>>> 5814a0919558638db78f443ca01ad0bcc5425f99
