@@ -1,0 +1,68 @@
+{% extends "base.html" %}
+
+{% block title %}Login | EventEase{% endblock %}
+{% block body_class %}auth-bg{% endblock %}
+
+{% block content %}
+<main class="container auth-wrap">
+  <div class="auth-card">
+    <span class="eyebrow mb-2">Welcome Back</span>
+    <h1 class="h2 fw-bold mb-1">Sign in to EventEase</h1>
+    <p class="text-secondary small mb-4">
+      Access your bookings, digital passes, and upcoming events.
+    </p>
+
+    <form id="loginForm" method="POST" action="{{ url_for('login') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+      {% if next_url %}
+        <input type="hidden" name="next" value="{{ next_url }}" />
+      {% endif %}
+
+      <div class="mb-3">
+        <label class="form-label fw-semibold" for="email">Email address</label>
+        <input
+          id="email"
+          name="email"
+          type="email"
+          class="form-control"
+          placeholder="you@college.edu"
+          required
+          autocomplete="email"
+        />
+      </div>
+
+      <div class="mb-4">
+        <label class="form-label fw-semibold" for="password">Password</label>
+        <div class="input-group">
+          <input
+            id="password"
+            name="password"
+            type="password"
+            class="form-control"
+            placeholder="Enter your password"
+            required
+            autocomplete="current-password"
+          />
+          <button
+            type="button"
+            class="btn btn-outline-secondary"
+            data-toggle-password="password"
+            aria-label="Show or hide password"
+          >
+            <i class="bi bi-eye"></i>
+          </button>
+        </div>
+      </div>
+
+      <button type="submit" class="btn btn-primary w-100 py-2">
+        <i class="bi bi-box-arrow-in-right me-2"></i>Login
+      </button>
+    </form>
+
+    <p class="mt-4 mb-0 text-center small text-secondary">
+      New to EventEase?
+      <a href="{{ url_for('register') }}" class="fw-semibold text-decoration-none">Create an account</a>
+    </p>
+  </div>
+</main>
+{% endblock %}

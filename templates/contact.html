@@ -1,0 +1,101 @@
+{% extends "base.html" %}
+
+{% block title %}Contact Us | EventEase{% endblock %}
+
+{% block content %}
+<main class="container py-5">
+  <div class="row g-4 align-items-stretch justify-content-center">
+    <div class="col-lg-5">
+      <div class="cta-panel p-4 p-lg-5 h-100 d-flex flex-column justify-content-between">
+        <div>
+          <span class="badge bg-white text-primary fw-semibold mb-3">Support &amp; Inquiries</span>
+          <h1 class="h2 fw-bold mb-3">Get in touch with the EventEase team</h1>
+          <p class="text-slate-300 mb-4">
+            Have questions about hosting a college event, group seat bookings, or technical support? Send us a message and our administrators will review it.
+          </p>
+        </div>
+
+        <div class="d-flex flex-column gap-3 small">
+          <div class="d-flex align-items-center gap-3">
+            <span class="brand-icon"><i class="bi bi-envelope-fill"></i></span>
+            <div>
+              <div class="text-slate-300">Email</div>
+              <div class="fw-semibold text-white">support@eventease.local</div>
+            </div>
+          </div>
+          <div class="d-flex align-items-center gap-3">
+            <span class="brand-icon"><i class="bi bi-geo-alt-fill"></i></span>
+            <div>
+              <div class="text-slate-300">Campus Desk</div>
+              <div class="fw-semibold text-white">Student Activity Centre, Block A</div>
+            </div>
+          </div>
+          <div class="d-flex align-items-center gap-3">
+            <span class="brand-icon"><i class="bi bi-clock-fill"></i></span>
+            <div>
+              <div class="text-slate-300">Hours</div>
+              <div class="fw-semibold text-white">Mon - Sat, 9:00 AM - 6:00 PM</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="col-lg-6">
+      <div class="surface-card p-4 p-lg-5 h-100">
+        <span class="eyebrow mb-2">Send a Message</span>
+        <h2 class="h4 fw-bold mb-4">We'd love to hear from you</h2>
+
+        <form id="contactForm" method="POST" action="{{ url_for('contact') }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+
+          <div class="mb-3">
+            <label class="form-label fw-semibold" for="contactName">Your Name</label>
+            <input
+              id="contactName"
+              name="name"
+              type="text"
+              class="form-control"
+              placeholder="Enter your full name"
+              minlength="2"
+              maxlength="100"
+              value="{{ current_user.name if current_user else '' }}"
+              required
+            />
+          </div>
+
+          <div class="mb-3">
+            <label class="form-label fw-semibold" for="contactEmail">Email Address</label>
+            <input
+              id="contactEmail"
+              name="email"
+              type="email"
+              class="form-control"
+              placeholder="you@college.edu"
+              maxlength="100"
+              required
+            />
+          </div>
+
+          <div class="mb-4">
+            <label class="form-label fw-semibold" for="contactMessage">Message</label>
+            <textarea
+              id="contactMessage"
+              name="message"
+              class="form-control"
+              rows="5"
+              minlength="10"
+              placeholder="Write your query or feedback (at least 10 characters)..."
+              required
+            ></textarea>
+          </div>
+
+          <button type="submit" class="btn btn-primary w-100 py-2">
+            <i class="bi bi-send me-2"></i>Send Message
+          </button>
+        </form>
+      </div>
+    </div>
+  </div>
+</main>
+{% endblock %}

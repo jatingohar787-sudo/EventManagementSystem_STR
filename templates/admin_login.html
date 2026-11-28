@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+
+{% block title %}Admin Login | EventEase{% endblock %}
+{% block body_class %}auth-bg{% endblock %}
+
+{% block content %}
+<main class="container auth-wrap">
+  <div class="auth-card">
+    <span class="eyebrow mb-2"><i class="bi bi-shield-lock me-1"></i>Administration</span>
+    <h1 class="h2 fw-bold mb-1">Admin Portal Sign In</h1>
+    <p class="text-secondary small mb-4">
+      Authorized administrators can manage events, bookings, and support inquiries.
+    </p>
+
+    <form method="POST" action="{{ url_for('admin_login') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+
+      <div class="mb-3">
+        <label class="form-label fw-semibold" for="username">Username or Email</label>
+        <input
+          type="text"
+          id="username"
+          name="username"
+          class="form-control"
+          placeholder="admin"
+          required
+          autocomplete="username"
+        />
+      </div>
+
+      <div class="mb-4">
+        <label class="form-label fw-semibold" for="adminPassword">Password</label>
+        <div class="input-group">
+          <input
+            type="password"
+            id="adminPassword"
+            name="password"
+            class="form-control"
+            placeholder="Enter admin password"
+            required
+            autocomplete="current-password"
+          />
+          <button
+            type="button"
+            class="btn btn-outline-secondary"
+            data-toggle-password="adminPassword"
+            aria-label="Show or hide password"
+          >
+            <i class="bi bi-eye"></i>
+          </button>
+        </div>
+      </div>
+
+      <button type="submit" class="btn btn-primary w-100 py-2">
+        <i class="bi bi-shield-check me-2"></i>Login as Admin
+      </button>
+    </form>
+  </div>
+</main>
+{% endblock %}

@@ -1,0 +1,204 @@
+{% extends "base.html" %}
+
+{% block title %}My Dashboard | EventEase{% endblock %}
+
+{% block content %}
+<main class="container py-5">
+  <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3 mb-4">
+    <div>
+      <span class="eyebrow mb-2">Your Account</span>
+      <h1 class="fw-bold mb-1">Welcome back, {{ user_name }}!</h1>
+      <p class="text-secondary mb-0">View your digital tickets, manage bookings, and explore upcoming events.</p>
+    </div>
+    <a href="{{ url_for('events') }}" class="btn btn-primary">
+      <i class="bi bi-plus-circle me-2"></i>Book Another Event
+    </a>
+  </div>
+
+  <div class="row g-3 mb-4">
+    <div class="col-md-4">
+      <div class="stat-card">
+        <div>
+          <div class="stat-label">Total Bookings</div>
+          <div class="stat-value">{{ total_bookings }}</div>
+        </div>
+        <span class="stat-icon bg-primary-subtle text-primary"><i class="bi bi-receipt"></i></span>
+      </div>
+    </div>
+    <div class="col-md-4">
+      <div class="stat-card">
+        <div>
+          <div class="stat-label">Upcoming Events</div>
+          <div class="stat-value">{{ upcoming_events }}</div>
+        </div>
+        <span class="stat-icon bg-success-subtle text-success"><i class="bi bi-calendar-check"></i></span>
+      </div>
+    </div>
+    <div class="col-md-4">
+      <div class="stat-card">
+        <div>
+          <div class="stat-label">Active Tickets &middot; Spent</div>
+          <div class="stat-value">{{ confirmed_tickets }} <span class="fs-6 fw-semibold text-secondary">(&#8377;{{ "%.0f"|format(total_spent) }})</span></div>
+        </div>
+        <span class="stat-icon bg-warning-subtle text-warning"><i class="bi bi-ticket-perforated"></i></span>
+      </div>
+    </div>
+  </div>
+
+  <div class="surface-card p-3 p-md-4">
+    <div class="d-flex justify-content-between align-items-center mb-3">
+      <h2 class="h5 fw-bold mb-0">Booking History</h2>
+      <span class="small text-secondary">{{ total_bookings }} record(s)</span>
+    </div>
+
+    <div class="table-responsive">
+      <table class="table align-middle mb-0">
+        <thead>
+          <tr>
+            <th>Event</th>
+            <th>Event Date</th>
+            <th>Venue</th>
+            <th>Seats</th>
+            <th>Total</th>
+            <th>Status</th>
+            <th class="text-end">Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for booking in bookings %}
+          <tr>
+            <td>
+              <a href="{{ url_for('event_details_by_id', event_id=booking.event_id) }}" class="fw-semibold text-decoration-none text-dark">
+                {{ booking.title }}
+              </a>
+              <div class="small text-secondary">{{ booking.category }}</div>
+            </td>
+            <td>
+              {{ booking.event_date }}
+              {% if booking.is_past %}
+                <span class="badge text-bg-light border text-secondary ms-1">Past</span>
+              {% endif %}
+            </td>
+            <td>{{ booking.venue }}</td>
+            <td>{{ booking.quantity }}</td>
+            <td class="fw-semibold">
+              {% if booking.total_amount == 0 %}Free{% else %}&#8377;{{ "%.2f"|format(booking.total_amount) }}{% endif %}
+            </td>
+            <td>
+              {% if booking.status|lower == 'confirmed' %}
+                <span class="badge rounded-pill text-bg-success-subtle text-success border border-success-subtle">Confirmed</span>
+              {% elif booking.status|lower == 'pending' %}
+                <span class="badge rounded-pill text-bg-warning-subtle text-warning border border-warning-subtle">Pending</span>
+              {% else %}
+                <span class="badge rounded-pill text-bg-danger-subtle text-danger border border-danger-subtle">Cancelled</span>
+              {% endif %}
+            </td>
+            <td class="text-end">
+              <div class="d-inline-flex gap-2">
+                {% if booking.status|lower != 'cancelled' %}
+                  <button
+                    type="button"
+                    class="btn btn-outline-primary btn-sm"
+                    data-bs-toggle="modal"
+                    data-bs-target="#ticketModal"
+                    data-booking-id="{{ booking.booking_id }}"
+                    data-title="{{ booking.title }}"
+                    data-date="{{ booking.event_date }}"
+                    data-venue="{{ booking.venue }}"
+                    data-holder="{{ user_name }}"
+                    data-qty="{{ booking.quantity }}"
+                    data-amount="{{ booking.total_amount }}"
+                    data-status="{{ booking.status }}"
+                  >
+                    <i class="bi bi-qr-code me-1"></i>Pass
+                  </button>
+                  {% if not booking.is_past %}
+                    <form
+                      method="POST"
+                      action="{{ url_for('cancel_booking', booking_id=booking.booking_id) }}"
+                      onsubmit="return confirm('Are you sure you want to cancel this booking?');"
+                    >
+                      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+                      <button type="submit" class="btn btn-outline-danger btn-sm">Cancel</button>
+                    </form>
+                  {% endif %}
+                {% else %}
+                  <span class="small text-secondary">No actions</span>
+                {% endif %}
+              </div>
+            </td>
+          </tr>
+          {% else %}
+          <tr>
+            <td colspan="7" class="text-center py-5 text-secondary">
+              <i class="bi bi-ticket-perforated fs-2 d-block mb-2"></i>
+              You haven't booked any events yet.
+              <div class="mt-2">
+                <a href="{{ url_for('events') }}" class="btn btn-sm btn-primary">Explore Upcoming Events</a>
+              </div>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</main>
+
+<!-- Digital E-Ticket Modal -->
+<div class="modal fade" id="ticketModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content border-0 shadow-lg rounded-4">
+      <div class="modal-header border-0 pb-0 no-print">
+        <h5 class="modal-title fw-bold">Digital Event Pass</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body p-4">
+        <div class="ticket-pass">
+          <div class="d-flex justify-content-between align-items-start gap-3 mb-3">
+            <div>
+              <span class="eyebrow mb-2">EventEase E-Ticket</span>
+              <h3 class="h5 fw-bold mb-1" id="ticketEvent"></h3>
+              <div class="small text-secondary">Pass ID: <strong id="ticketCode"></strong></div>
+            </div>
+            <div class="ticket-qr-box"><i class="bi bi-qr-code-scan"></i></div>
+          </div>
+          <hr class="my-3" />
+          <div class="row g-3 small">
+            <div class="col-6">
+              <div class="text-secondary">Attendee</div>
+              <div class="fw-semibold" id="ticketHolder"></div>
+            </div>
+            <div class="col-6">
+              <div class="text-secondary">Status</div>
+              <div class="fw-semibold text-success" id="ticketStatus"></div>
+            </div>
+            <div class="col-6">
+              <div class="text-secondary">Event Date</div>
+              <div class="fw-semibold" id="ticketDate"></div>
+            </div>
+            <div class="col-6">
+              <div class="text-secondary">Venue</div>
+              <div class="fw-semibold" id="ticketVenue"></div>
+            </div>
+            <div class="col-6">
+              <div class="text-secondary">Seats</div>
+              <div class="fw-semibold" id="ticketQty"></div>
+            </div>
+            <div class="col-6">
+              <div class="text-secondary">Amount Paid</div>
+              <div class="fw-semibold" id="ticketAmount"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer border-0 pt-0 no-print">
+        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Close</button>
+        <button type="button" class="btn btn-primary" onclick="window.print()">
+          <i class="bi bi-printer me-1"></i>Print Pass
+        </button>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

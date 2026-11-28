@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+
+{% block title %}Event Details | EventEase{% endblock %}
+
+{% block content %}
+<main class="container py-5">
+  <div class="mb-4">
+    <a href="{{ url_for('events') }}" class="btn btn-sm btn-outline-secondary">
+      <i class="bi bi-arrow-left me-1"></i>Back to Events
+    </a>
+  </div>
+
+  <div
+    id="eventDetails"
+    class="row g-4 align-items-stretch"
+    data-event-id="{{ event_id or '' }}"
+    data-csrf-token="{{ csrf_token() }}"
+    data-logged-in="{{ 'true' if current_user else 'false' }}"
+  >
+    <div class="col-12 text-center py-5 text-secondary">
+      <div class="spinner-border spinner-border-sm text-primary me-2" role="status"></div>
+      Loading event details...
+    </div>
+  </div>
+</main>
+{% endblock %}
