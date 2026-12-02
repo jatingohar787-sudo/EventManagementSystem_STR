@@ -9,12 +9,17 @@
       <span class="eyebrow mb-2"><i class="bi bi-shield-check me-1"></i>Administration</span>
       <h1 class="fw-bold mb-1">Admin Control Center</h1>
       <p class="text-secondary mb-0">
-        Signed in as <strong>{{ current_admin.username }}</strong>. Manage events, bookings, and user inquiries.
+        Signed in as <strong>{{ current_admin.username }}</strong>. Manage events, bookings, winners, and user inquiries.
       </p>
     </div>
-    <button class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#eventModal">
-      <i class="bi bi-plus-lg me-2"></i>Add New Event
-    </button>
+    <div class="d-flex flex-wrap gap-2">
+      <button class="btn btn-soft-primary" data-bs-toggle="modal" data-bs-target="#winnerModal">
+        <i class="bi bi-trophy me-2"></i>Announce Winner
+      </button>
+      <button class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#eventModal">
+        <i class="bi bi-plus-lg me-2"></i>Add New Event
+      </button>
+    </div>
   </div>
 
   <!-- KPI Summary Cards -->
@@ -57,6 +62,47 @@
     </div>
   </div>
 
+  <!-- Dynamic Python (Matplotlib) Admin Analytics -->
+  <div class="surface-card p-3 p-md-4 mb-4">
+    <div class="d-flex flex-column flex-sm-row justify-content-between align-items-sm-center gap-2 mb-3">
+      <div>
+        <span class="eyebrow mb-1"><i class="bi bi-graph-up-arrow me-1"></i>Python Visual Analytics</span>
+        <h2 class="h5 fw-bold mb-0">Platform Performance &amp; Seat Demand</h2>
+      </div>
+      <span class="badge text-bg-light border">Generated dynamically with Matplotlib</span>
+    </div>
+
+    {% if charts and (charts.occupancy_chart or charts.category_chart or charts.revenue_status_chart) %}
+      <div class="row g-4">
+        {% if charts.occupancy_chart %}
+          <div class="col-lg-7">
+            <div class="p-3 rounded-3 border bg-white h-100 d-flex align-items-center justify-content-center">
+              <img src="{{ charts.occupancy_chart }}" alt="Seat occupancy by event chart" class="img-fluid chart-img" />
+            </div>
+          </div>
+        {% endif %}
+        {% if charts.category_chart %}
+          <div class="col-lg-5">
+            <div class="p-3 rounded-3 border bg-white h-100 d-flex align-items-center justify-content-center">
+              <img src="{{ charts.category_chart }}" alt="Bookings by category donut chart" class="img-fluid chart-img" />
+            </div>
+          </div>
+        {% endif %}
+        {% if charts.revenue_status_chart %}
+          <div class="col-12">
+            <div class="p-3 rounded-3 border bg-white text-center">
+              <img src="{{ charts.revenue_status_chart }}" alt="Confirmed revenue and booking status distribution chart" class="img-fluid chart-img" />
+            </div>
+          </div>
+        {% endif %}
+      </div>
+    {% else %}
+      <div class="p-4 text-center text-secondary bg-light rounded-3 border">
+        Add events and bookings to generate live analytics charts.
+      </div>
+    {% endif %}
+  </div>
+
   <!-- Tab Navigation -->
   <ul class="nav nav-pills gap-2 mb-4" id="adminTabs" role="tablist">
     <li class="nav-item" role="presentation">
@@ -67,6 +113,11 @@
     <li class="nav-item" role="presentation">
       <button class="nav-link" id="bookings-tab" data-bs-toggle="pill" data-bs-target="#bookingsPane" type="button" role="tab">
         <i class="bi bi-journal-check me-1"></i>Bookings ({{ bookings|length }})
+      </button>
+    </li>
+    <li class="nav-item" role="presentation">
+      <button class="nav-link" id="winners-tab" data-bs-toggle="pill" data-bs-target="#winnersPane" type="button" role="tab">
+        <i class="bi bi-trophy me-1"></i>Winners ({{ total_winners }})
       </button>
     </li>
     <li class="nav-item" role="presentation">
@@ -221,6 +272,72 @@
       </div>
     </div>
 
+    <!-- Winners Tab -->
+    <div class="tab-pane fade" id="winnersPane" role="tabpanel">
+      <div class="surface-card p-3 p-md-4">
+        <div class="d-flex flex-column flex-sm-row justify-content-between align-items-sm-center gap-2 mb-3">
+          <h2 class="h5 fw-bold mb-0">Competitive Event Winners</h2>
+          <div class="d-flex gap-2">
+            <a href="{{ url_for('winners') }}" class="btn btn-outline-primary btn-sm" target="_blank">
+              <i class="bi bi-box-arrow-up-right me-1"></i>View Public Page
+            </a>
+            <button class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#winnerModal">
+              <i class="bi bi-plus-lg me-1"></i>Add Winner
+            </button>
+          </div>
+        </div>
+        <div class="table-responsive">
+          <table class="table table-hover align-middle mb-0">
+            <thead>
+              <tr>
+                <th>Event</th>
+                <th>Winner / Team</th>
+                <th>Position</th>
+                <th>Score / Metric</th>
+                <th>Prize</th>
+                <th class="text-end">Action</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for w in winners %}
+              <tr>
+                <td>
+                  <div class="fw-semibold">{{ w.event_title }}</div>
+                  <div class="small text-secondary">{{ w.category }}</div>
+                </td>
+                <td>
+                  <div class="fw-semibold">{{ w.winner_name }}</div>
+                  {% if w.team_or_department %}
+                    <div class="small text-secondary">{{ w.team_or_department }}</div>
+                  {% endif %}
+                </td>
+                <td><span class="badge text-bg-warning-subtle text-dark border border-warning-subtle">{{ w.position }}</span></td>
+                <td>{{ w.score_or_metric or '-' }}</td>
+                <td>{{ w.prize or '-' }}</td>
+                <td class="text-end">
+                  <form
+                    method="POST"
+                    action="{{ url_for('delete_winner', winner_id=w.winner_id) }}"
+                    onsubmit="return confirm('Remove this winner entry?');"
+                  >
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+                    <button type="submit" class="btn btn-outline-danger btn-sm">
+                      <i class="bi bi-trash"></i>
+                    </button>
+                  </form>
+                </td>
+              </tr>
+              {% else %}
+              <tr>
+                <td colspan="6" class="text-center py-4 text-secondary">No competitive winners announced yet.</td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
     <!-- Contact Inquiries Tab -->
     <div class="tab-pane fade" id="messagesPane" role="tabpanel">
       <div class="surface-card p-3 p-md-4">
@@ -328,6 +445,73 @@
 
           <button type="submit" class="btn btn-primary w-100 py-2">
             <i class="bi bi-check2-circle me-2"></i>Save Event
+          </button>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Announce Winner Modal -->
+<div class="modal fade" id="winnerModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content border-0 shadow-lg rounded-4">
+      <div class="modal-header border-0 pb-0">
+        <h5 class="modal-title fw-bold"><i class="bi bi-trophy-fill text-warning me-2"></i>Announce Event Winner</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body p-4">
+        <form method="POST" action="{{ url_for('add_winner') }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+
+          <div class="mb-3">
+            <label class="form-label fw-semibold">Competitive Event</label>
+            <select name="event_id" class="form-select" required>
+              <option value="">Select event</option>
+              {% for ev in events %}
+                <option value="{{ ev.event_id }}">{{ ev.title }} ({{ ev.category }})</option>
+              {% endfor %}
+            </select>
+          </div>
+
+          <div class="row g-3 mb-3">
+            <div class="col-sm-7">
+              <label class="form-label fw-semibold">Winner / Team Name</label>
+              <input type="text" name="winner_name" class="form-control" placeholder="e.g. Aarav Sharma / CodeTitans" maxlength="120" required />
+            </div>
+            <div class="col-sm-5">
+              <label class="form-label fw-semibold">Position</label>
+              <select name="position" class="form-select" required>
+                {% for pos in winner_positions %}
+                  <option value="{{ pos }}">{{ pos }}</option>
+                {% endfor %}
+              </select>
+            </div>
+          </div>
+
+          <div class="mb-3">
+            <label class="form-label fw-semibold">Team / Department (Optional)</label>
+            <input type="text" name="team_or_department" class="form-control" placeholder="e.g. BCA 3rd Year" maxlength="120" />
+          </div>
+
+          <div class="row g-3 mb-3">
+            <div class="col-sm-6">
+              <label class="form-label fw-semibold">Score / Achievement</label>
+              <input type="text" name="score_or_metric" class="form-control" placeholder="e.g. 95/100 pts or 4-1" maxlength="100" />
+            </div>
+            <div class="col-sm-6">
+              <label class="form-label fw-semibold">Prize / Award</label>
+              <input type="text" name="prize" class="form-control" placeholder="e.g. Trophy + ₹5,000" maxlength="120" />
+            </div>
+          </div>
+
+          <div class="mb-4">
+            <label class="form-label fw-semibold">Judge Highlights / Remarks</label>
+            <textarea name="remarks" class="form-control" rows="2" placeholder="Optional winning summary..."></textarea>
+          </div>
+
+          <button type="submit" class="btn btn-primary w-100 py-2">
+            <i class="bi bi-award me-2"></i>Publish Winner
           </button>
         </form>
       </div>

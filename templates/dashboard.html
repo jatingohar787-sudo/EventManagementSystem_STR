@@ -45,6 +45,41 @@
     </div>
   </div>
 
+  <!-- Dynamic Python (Matplotlib) User Analytics -->
+  <div class="surface-card p-3 p-md-4 mb-4">
+    <div class="d-flex flex-column flex-sm-row justify-content-between align-items-sm-center gap-2 mb-3">
+      <div>
+        <span class="eyebrow mb-1"><i class="bi bi-bar-chart-line me-1"></i>Python Analytics</span>
+        <h2 class="h5 fw-bold mb-0">Your Event Activity Overview</h2>
+      </div>
+      <span class="badge text-bg-light border">Generated dynamically with Matplotlib</span>
+    </div>
+
+    {% if charts and (charts.category_chart or charts.status_chart) %}
+      <div class="row g-4 align-items-center">
+        {% if charts.category_chart %}
+          <div class="col-lg-7">
+            <div class="p-3 rounded-3 border bg-white text-center">
+              <img src="{{ charts.category_chart }}" alt="Active tickets by event category chart" class="img-fluid chart-img" />
+            </div>
+          </div>
+        {% endif %}
+        {% if charts.status_chart %}
+          <div class="col-lg-{{ '5' if charts.category_chart else '12' }}">
+            <div class="p-3 rounded-3 border bg-white text-center">
+              <img src="{{ charts.status_chart }}" alt="Booking status breakdown chart" class="img-fluid chart-img" />
+            </div>
+          </div>
+        {% endif %}
+      </div>
+    {% else %}
+      <div class="p-4 text-center text-secondary bg-light rounded-3 border">
+        <i class="bi bi-pie-chart fs-2 d-block mb-2"></i>
+        Book your first event to see live category and booking status charts here.
+      </div>
+    {% endif %}
+  </div>
+
   <div class="surface-card p-3 p-md-4">
     <div class="d-flex justify-content-between align-items-center mb-3">
       <h2 class="h5 fw-bold mb-0">Booking History</h2>
@@ -109,6 +144,8 @@
                     data-qty="{{ booking.quantity }}"
                     data-amount="{{ booking.total_amount }}"
                     data-status="{{ booking.status }}"
+                    data-payment-method="{{ booking.payment_method }}"
+                    data-payment-ref="{{ booking.payment_ref }}"
                   >
                     <i class="bi bi-qr-code me-1"></i>Pass
                   </button>
@@ -188,6 +225,14 @@
             <div class="col-6">
               <div class="text-secondary">Amount Paid</div>
               <div class="fw-semibold" id="ticketAmount"></div>
+            </div>
+            <div class="col-6">
+              <div class="text-secondary">Payment Method</div>
+              <div class="fw-semibold" id="ticketPayMethod"></div>
+            </div>
+            <div class="col-6">
+              <div class="text-secondary">Transaction Ref</div>
+              <div class="fw-semibold" id="ticketPayRef"></div>
             </div>
           </div>
         </div>

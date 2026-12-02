@@ -1,0 +1,162 @@
+{% extends "base.html" %}
+
+{% block title %}Event Winners | EventEase{% endblock %}
+
+{% block content %}
+<header class="hero-modern py-5">
+  <div class="container">
+    <div class="row align-items-center g-4">
+      <div class="col-lg-8">
+        <span class="eyebrow mb-2"><i class="bi bi-trophy-fill me-1"></i>Hall of Fame</span>
+        <h1 class="display-5 fw-bold text-dark mb-2">Competitive Event Winners</h1>
+        <p class="lead text-secondary mb-0" style="max-width: 620px;">
+          Celebrating standout performers, winning squads, and jury awardees across campus competitions, hackathons, and tournaments.
+        </p>
+      </div>
+      <div class="col-lg-4">
+        <div class="row g-3">
+          <div class="col-4 col-lg-4">
+            <div class="p-3 rounded-3 bg-white border shadow-sm text-center">
+              <div class="h4 fw-bold brand-mark mb-0">{{ distinct_events_count }}</div>
+              <div class="small text-secondary">Events</div>
+            </div>
+          </div>
+          <div class="col-4 col-lg-4">
+            <div class="p-3 rounded-3 bg-white border shadow-sm text-center">
+              <div class="h4 fw-bold text-warning mb-0">{{ first_place_count }}</div>
+              <div class="small text-secondary">Champions</div>
+            </div>
+          </div>
+          <div class="col-4 col-lg-4">
+            <div class="p-3 rounded-3 bg-white border shadow-sm text-center">
+              <div class="h4 fw-bold text-success mb-0">{{ total_winners }}</div>
+              <div class="small text-secondary">Honorees</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</header>
+
+<main class="container py-5">
+  <form method="GET" action="{{ url_for('winners') }}" class="surface-card p-3 p-md-4 mb-4">
+    <div class="row g-3 align-items-end">
+      <div class="col-md-4">
+        <label class="form-label small fw-semibold" for="winnerSearch">Search Winner or Event</label>
+        <input
+          id="winnerSearch"
+          name="q"
+          type="search"
+          class="form-control"
+          placeholder="Name, team, or event..."
+          value="{{ search_query }}"
+        />
+      </div>
+      <div class="col-md-3">
+        <label class="form-label small fw-semibold" for="winnerEventFilter">Competitive Event</label>
+        <select id="winnerEventFilter" name="event_id" class="form-select">
+          <option value="">All Events</option>
+          {% for ev in events_with_results %}
+            <option value="{{ ev.event_id }}" {% if selected_event_id == ev.event_id %}selected{% endif %}>
+              {{ ev.title }}
+            </option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-md-3">
+        <label class="form-label small fw-semibold" for="winnerCategoryFilter">Category</label>
+        <select id="winnerCategoryFilter" name="category" class="form-select">
+          <option value="">All Categories</option>
+          {% for cat in allowed_categories %}
+            <option value="{{ cat }}" {% if selected_category == cat %}selected{% endif %}>{{ cat }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-md-2 d-flex gap-2">
+        <button type="submit" class="btn btn-primary w-100">Filter</button>
+        {% if search_query or selected_category or selected_event_id %}
+          <a href="{{ url_for('winners') }}" class="btn btn-outline-secondary" title="Clear filters">
+            <i class="bi bi-x-lg"></i>
+          </a>
+        {% endif %}
+      </div>
+    </div>
+  </form>
+
+  <div class="row g-4">
+    {% for w in winners %}
+      {% set pos_lower = w.position|lower %}
+      {% set podium_cls = 'podium-gold' if '1st' in pos_lower else ('podium-silver' if '2nd' in pos_lower or 'runner' in pos_lower else ('podium-bronze' if '3rd' in pos_lower else 'podium-special')) %}
+      <div class="col-md-6 col-lg-4">
+        <article class="surface-card winner-card {{ podium_cls }} p-4 h-100 d-flex flex-column justify-content-between">
+          <div>
+            <div class="d-flex justify-content-between align-items-start gap-2 mb-3">
+              <span class="badge podium-badge">
+                <i class="bi bi-award-fill me-1"></i>{{ w.position }}
+              </span>
+              <span class="badge text-bg-light border">{{ w.category }}</span>
+            </div>
+
+            <h2 class="h4 fw-bold mb-1">{{ w.winner_name }}</h2>
+            {% if w.team_or_department %}
+              <div class="small text-primary fw-semibold mb-3">
+                <i class="bi bi-people-fill me-1"></i>{{ w.team_or_department }}
+              </div>
+            {% endif %}
+
+            <div class="p-3 rounded-3 bg-light border mb-3">
+              <div class="small text-secondary mb-1">Competition</div>
+              <a href="{{ url_for('event_details_by_id', event_id=w.event_id) }}" class="fw-bold text-dark text-decoration-none d-block">
+                {{ w.event_title }}
+              </a>
+              <div class="small text-secondary mt-1">
+                <i class="bi bi-calendar3 me-1"></i>{{ w.event_date }} &middot; {{ w.venue }}
+              </div>
+            </div>
+
+            {% if w.score_or_metric or w.prize %}
+              <div class="d-flex flex-column gap-2 mb-3 small">
+                {% if w.score_or_metric %}
+                  <div>
+                    <span class="text-secondary">Score / Result:</span>
+                    <strong class="text-dark">{{ w.score_or_metric }}</strong>
+                  </div>
+                {% endif %}
+                {% if w.prize %}
+                  <div>
+                    <span class="text-secondary">Award / Prize:</span>
+                    <strong class="text-success">{{ w.prize }}</strong>
+                  </div>
+                {% endif %}
+              </div>
+            {% endif %}
+
+            {% if w.remarks %}
+              <p class="small text-secondary mb-0">{{ w.remarks }}</p>
+            {% endif %}
+          </div>
+
+          <div class="pt-3 mt-3 border-top d-flex justify-content-between align-items-center small text-secondary">
+            <span>Announced {{ w.announced_at }}</span>
+            <a href="{{ url_for('event_details_by_id', event_id=w.event_id) }}" class="fw-semibold text-decoration-none">
+              Event Details <i class="bi bi-arrow-right ms-1"></i>
+            </a>
+          </div>
+        </article>
+      </div>
+    {% else %}
+      <div class="col-12">
+        <div class="surface-card p-5 text-center">
+          <i class="bi bi-trophy text-secondary fs-1"></i>
+          <h3 class="h5 fw-bold mt-3">No Winners Published Yet</h3>
+          <p class="text-secondary mb-3">
+            No competitive event results match your current filter. Check back after upcoming tournaments conclude!
+          </p>
+          <a href="{{ url_for('events') }}" class="btn btn-primary">Explore Events</a>
+        </div>
+      </div>
+    {% endfor %}
+  </div>
+</main>
+{% endblock %}

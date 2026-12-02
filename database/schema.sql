@@ -71,6 +71,22 @@ CREATE TABLE IF NOT EXISTS contact_messages (
     PRIMARY KEY (message_id)
 ) ENGINE=InnoDB;
 
+-- 6. Competitive Event Winners
+CREATE TABLE IF NOT EXISTS event_winners (
+    winner_id INT NOT NULL AUTO_INCREMENT,
+    event_id INT NOT NULL,
+    winner_name VARCHAR(120) NOT NULL,
+    team_or_department VARCHAR(120) NULL,
+    position VARCHAR(40) NOT NULL,
+    score_or_metric VARCHAR(100) NULL,
+    prize VARCHAR(120) NULL,
+    remarks TEXT NULL,
+    announced_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (winner_id),
+    INDEX idx_winners_event (event_id),
+    CONSTRAINT fk_winners_event FOREIGN KEY (event_id) REFERENCES events (event_id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
 -- Optional Sample Events (run once on a fresh database)
 INSERT INTO events (title, category, description, event_date, venue, price, capacity)
 VALUES

@@ -20,6 +20,7 @@ from flask import (
 )
 from werkzeug.security import check_password_hash, generate_password_hash
 
+from charts import generate_admin_charts, generate_user_charts
 from db import get_db_connection
 
 load_dotenv()
@@ -28,9 +29,13 @@ app = Flask(__name__)
 app.secret_key = os.getenv("SECRET_KEY") or secrets.token_hex(32)
 app.config["SESSION_COOKIE_HTTPONLY"] = True
 app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
+app.config["SEND_FILE_MAX_AGE_DEFAULT"] = 0
+app.config["TEMPLATES_AUTO_RELOAD"] = True
 
 ALLOWED_CATEGORIES = ("Music", "Workshop", "Sports", "Art", "Technology", "Other")
 ALLOWED_BOOKING_STATUSES = ("Pending", "Confirmed", "Cancelled")
+ALLOWED_PAYMENT_METHODS = ("Card", "UPI", "Net Banking")
+ALLOWED_WINNER_POSITIONS = ("1st Place", "2nd Place", "3rd Place", "Runner-Up", "Special Mention")
 EMAIL_REGEX = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
 
@@ -63,11 +68,22 @@ def get_csrf_token():
     return token
 
 
+def get_asset_version():
+    """Return a version stamp based on static JS/CSS mtimes to prevent stale browser caching."""
+    mtimes = []
+    for rel_path in ("static/css/style.css", "static/js/app.js"):
+        full_path = os.path.join(app.root_path, rel_path)
+        if os.path.exists(full_path):
+            mtimes.append(int(os.path.getmtime(full_path)))
+    return str(max(mtimes)) if mtimes else "1"
+
+
 @app.context_processor
 def inject_globals():
-    """Expose session user/admin state and CSRF helper to all Jinja templates."""
+    """Expose session user/admin state, asset version, and CSRF helper to all Jinja templates."""
     return {
         "csrf_token": get_csrf_token,
+        "asset_version": get_asset_version(),
         "current_user": (
             {
                 "id": session.get("user_id"),
@@ -213,6 +229,91 @@ def home():
 @app.route("/events.html")
 def events():
     return render_template("events.html")
+
+
+@app.route("/winners")
+@app.route("/winners.html")
+def winners():
+    selected_category = request.args.get("category", "").strip()
+    selected_event_id = request.args.get("event_id", type=int)
+    search_query = request.args.get("q", "").strip()
+
+    winners_list = []
+    events_with_results = []
+
+    try:
+        with db_session(dictionary=True) as (_, cursor):
+            cursor.execute(
+                """
+                SELECT DISTINCT e.event_id, e.title, e.category, e.event_date
+                FROM event_winners w
+                JOIN events e ON w.event_id = e.event_id
+                ORDER BY e.event_date DESC, e.title ASC
+                """
+            )
+            events_with_results = cursor.fetchall()
+
+            sql = """
+                SELECT
+                    w.winner_id,
+                    w.event_id,
+                    w.winner_name,
+                    w.team_or_department,
+                    w.position,
+                    w.score_or_metric,
+                    w.prize,
+                    w.remarks,
+                    DATE_FORMAT(w.announced_at, '%d %b %Y') AS announced_at,
+                    e.title AS event_title,
+                    e.category,
+                    DATE_FORMAT(e.event_date, '%d %b %Y') AS event_date,
+                    e.venue
+                FROM event_winners w
+                JOIN events e ON w.event_id = e.event_id
+                WHERE 1=1
+            """
+            params = []
+
+            if selected_category in ALLOWED_CATEGORIES:
+                sql += " AND e.category = %s"
+                params.append(selected_category)
+
+            if selected_event_id:
+                sql += " AND w.event_id = %s"
+                params.append(selected_event_id)
+
+            if search_query:
+                like = f"%{search_query}%"
+                sql += " AND (w.winner_name LIKE %s OR COALESCE(w.team_or_department, '') LIKE %s OR e.title LIKE %s)"
+                params.extend([like, like, like])
+
+            sql += """
+                ORDER BY
+                    e.event_date DESC,
+                    FIELD(w.position, '1st Place', '2nd Place', 'Runner-Up', '3rd Place', 'Special Mention'),
+                    w.winner_id ASC
+            """
+            cursor.execute(sql, tuple(params))
+            winners_list = cursor.fetchall()
+
+    except Exception:
+        app.logger.exception("Winners page loading error")
+        flash("Unable to load event winners right now.", "danger")
+
+    first_place_count = sum(1 for w in winners_list if w["position"] == "1st Place")
+    distinct_events_count = len({w["event_id"] for w in winners_list})
+
+    return render_template(
+        "winners.html",
+        winners=winners_list,
+        events_with_results=events_with_results,
+        selected_category=selected_category,
+        selected_event_id=selected_event_id,
+        search_query=search_query,
+        total_winners=len(winners_list),
+        first_place_count=first_place_count,
+        distinct_events_count=distinct_events_count,
+    )
 
 
 @app.route("/events/<int:event_id>")
@@ -384,17 +485,23 @@ def dashboard():
         upcoming_events = 0
         confirmed_tickets = 0
         total_spent = 0.0
+        receipts = session.get("payment_receipts", {})
 
         for booking in bookings:
             booking["price"] = float(booking["price"])
             booking["total_amount"] = round(booking["price"] * booking["quantity"], 2)
             booking["is_past"] = bool(booking["is_past"])
+            receipt = receipts.get(str(booking["booking_id"]), {})
+            booking["payment_method"] = receipt.get("method", "Free" if booking["total_amount"] == 0 else "Paid")
+            booking["payment_ref"] = receipt.get("ref", f"EE-{booking['booking_id']:05d}")
             status_lower = (booking["status"] or "").lower()
             if status_lower != "cancelled":
                 confirmed_tickets += booking["quantity"]
                 total_spent += booking["total_amount"]
                 if not booking["is_past"]:
                     upcoming_events += 1
+
+        user_charts = generate_user_charts(bookings)
 
         return render_template(
             "dashboard.html",
@@ -404,6 +511,7 @@ def dashboard():
             upcoming_events=upcoming_events,
             confirmed_tickets=confirmed_tickets,
             total_spent=round(total_spent, 2),
+            charts=user_charts,
         )
 
     except Exception:
@@ -433,12 +541,15 @@ def book_event(event_id):
         flash("You can book between 1 and 10 seats per order.", "danger")
         return redirect(url_for("event_details_by_id", event_id=event_id))
 
+    payment_method = request.form.get("payment_method", "").strip()
+    payment_reference = request.form.get("payment_reference", "").strip()
+
     try:
         with db_session(dictionary=True) as (connection, cursor):
             # Lock the event row to prevent simultaneous overbooking.
             cursor.execute(
                 """
-                SELECT event_id, title, capacity,
+                SELECT event_id, title, price, capacity,
                        (event_date >= CURDATE()) AS is_upcoming
                 FROM events
                 WHERE event_id = %s
@@ -457,6 +568,18 @@ def book_event(event_id):
                 connection.rollback()
                 flash("This event has already ended and is closed for booking.", "danger")
                 return redirect(url_for("event_details_by_id", event_id=event_id))
+
+            unit_price = float(event.get("price") or 0)
+            total_amount = round(unit_price * quantity, 2)
+
+            if total_amount > 0:
+                if payment_method not in ALLOWED_PAYMENT_METHODS or not payment_reference:
+                    connection.rollback()
+                    flash("Please complete the payment step before confirming your booking.", "danger")
+                    return redirect(url_for("event_details_by_id", event_id=event_id))
+            else:
+                payment_method = "Free"
+                payment_reference = payment_reference or "FREE-PASS"
 
             cursor.execute(
                 """
@@ -484,9 +607,24 @@ def book_event(event_id):
                 """,
                 (session["user_id"], event_id, quantity),
             )
+            booking_id = cursor.lastrowid
             connection.commit()
 
-        flash("Your event booking is confirmed!", "success")
+        if booking_id:
+            receipts = session.get("payment_receipts", {})
+            receipts[str(booking_id)] = {
+                "method": payment_method,
+                "ref": payment_reference[:40],
+            }
+            session["payment_receipts"] = receipts
+
+        if total_amount > 0:
+            flash(
+                f"Booking confirmed! Paid ₹{total_amount:.2f} via {payment_method} (Ref: {payment_reference}).",
+                "success",
+            )
+        else:
+            flash("Your free event booking is confirmed!", "success")
         return redirect(url_for("dashboard"))
 
     except Exception:
@@ -626,6 +764,29 @@ def admin():
             )
             messages = cursor.fetchall()
 
+            cursor.execute(
+                """
+                SELECT
+                    w.winner_id,
+                    w.event_id,
+                    w.winner_name,
+                    w.team_or_department,
+                    w.position,
+                    w.score_or_metric,
+                    w.prize,
+                    w.remarks,
+                    DATE_FORMAT(w.announced_at, '%d %b %Y') AS announced_at,
+                    e.title AS event_title,
+                    e.category
+                FROM event_winners w
+                JOIN events e ON w.event_id = e.event_id
+                ORDER BY w.announced_at DESC, w.winner_id DESC
+                """
+            )
+            winners_list = cursor.fetchall()
+
+        admin_charts = generate_admin_charts(events_list, bookings)
+
         return render_template(
             "admin.html",
             total_events=total_events,
@@ -636,6 +797,10 @@ def admin():
             events=events_list,
             bookings=bookings,
             messages=messages,
+            winners=winners_list,
+            total_winners=len(winners_list),
+            winner_positions=ALLOWED_WINNER_POSITIONS,
+            charts=admin_charts,
         )
 
     except Exception:
@@ -651,6 +816,10 @@ def admin():
             events=[],
             bookings=[],
             messages=[],
+            winners=[],
+            total_winners=0,
+            winner_positions=ALLOWED_WINNER_POSITIONS,
+            charts={"occupancy_chart": None, "category_chart": None, "revenue_status_chart": None},
         )
 
 
@@ -848,6 +1017,80 @@ def delete_message(message_id):
     except Exception:
         app.logger.exception("Delete contact message error")
         flash("Unable to delete message.", "danger")
+
+    return redirect(url_for("admin"))
+
+
+@app.route("/admin/winners/add", methods=["POST"])
+@admin_required
+def add_winner():
+    event_id = request.form.get("event_id", type=int)
+    winner_name = request.form.get("winner_name", "").strip()
+    team_or_department = request.form.get("team_or_department", "").strip()
+    position = request.form.get("position", "").strip()
+    score_or_metric = request.form.get("score_or_metric", "").strip()
+    prize = request.form.get("prize", "").strip()
+    remarks = request.form.get("remarks", "").strip()
+
+    if not event_id:
+        flash("Please select an event.", "danger")
+        return redirect(url_for("admin"))
+
+    if len(winner_name) < 2 or len(winner_name) > 120:
+        flash("Winner name must be between 2 and 120 characters.", "danger")
+        return redirect(url_for("admin"))
+
+    if position not in ALLOWED_WINNER_POSITIONS:
+        flash("Please select a valid podium position.", "danger")
+        return redirect(url_for("admin"))
+
+    try:
+        with db_session() as (connection, cursor):
+            cursor.execute("SELECT event_id FROM events WHERE event_id = %s", (event_id,))
+            if not cursor.fetchone():
+                flash("Selected event was not found.", "danger")
+                return redirect(url_for("admin"))
+
+            cursor.execute(
+                """
+                INSERT INTO event_winners
+                (event_id, winner_name, team_or_department, position, score_or_metric, prize, remarks)
+                VALUES (%s, %s, %s, %s, %s, %s, %s)
+                """,
+                (
+                    event_id,
+                    winner_name,
+                    team_or_department[:120] or None,
+                    position,
+                    score_or_metric[:100] or None,
+                    prize[:120] or None,
+                    remarks or None,
+                ),
+            )
+            connection.commit()
+
+        flash("Event winner published successfully!", "success")
+    except Exception:
+        app.logger.exception("Add winner error")
+        flash("Unable to add event winner.", "danger")
+
+    return redirect(url_for("admin"))
+
+
+@app.route("/admin/winners/<int:winner_id>/delete", methods=["POST"])
+@admin_required
+def delete_winner(winner_id):
+    try:
+        with db_session() as (connection, cursor):
+            cursor.execute("DELETE FROM event_winners WHERE winner_id = %s", (winner_id,))
+            connection.commit()
+            if cursor.rowcount > 0:
+                flash("Winner entry removed.", "success")
+            else:
+                flash("Winner entry not found.", "warning")
+    except Exception:
+        app.logger.exception("Delete winner error")
+        flash("Unable to remove winner entry.", "danger")
 
     return redirect(url_for("admin"))
 

@@ -237,9 +237,12 @@ async function showEventDetails() {
         </div>
       `;
     } else {
+      const isPaid = event.price > 0;
       bookingArea = `
-        <form method="POST" action="/book-event/${Number(event.id)}" class="surface-card p-4 bg-light border">
+        <form id="bookingForm" method="POST" action="/book-event/${Number(event.id)}" class="surface-card p-4 bg-light border">
           <input type="hidden" name="csrf_token" value="${escapeHTML(csrfToken)}" />
+          <input type="hidden" id="paymentMethodInput" name="payment_method" value="${isPaid ? "" : "Free"}" />
+          <input type="hidden" id="paymentReferenceInput" name="payment_reference" value="${isPaid ? "" : "FREE-PASS"}" />
           <div class="row g-3 align-items-end">
             <div class="col-sm-5">
               <label for="quantity" class="form-label fw-semibold">Number of Seats</label>
@@ -259,17 +262,27 @@ async function showEventDetails() {
                 <span class="small text-secondary">Total Payable</span>
                 <strong id="totalPayable" class="fs-5 text-primary">${formatPrice(event.price)}</strong>
               </div>
-              <button type="submit" class="btn btn-primary w-100 py-2">
-                <i class="bi bi-ticket-perforated me-2"></i>Confirm Booking
-              </button>
+              ${
+                isPaid
+                  ? `<button type="button" id="openPaymentGatewayBtn" class="btn btn-primary w-100 py-2">
+                      <i class="bi bi-credit-card me-2"></i>Proceed to Payment
+                    </button>`
+                  : `<button type="submit" class="btn btn-primary w-100 py-2">
+                      <i class="bi bi-ticket-perforated me-2"></i>Confirm Free Booking
+                    </button>`
+              }
             </div>
           </div>
           <p class="small text-secondary mt-2 mb-0">
-            Maximum ${maxSeats} seat(s) per transaction. Instant confirmation.
+            Maximum ${maxSeats} seat(s) per transaction. ${isPaid ? "Simulated checkout with instant confirmation." : "Instant confirmation."}
           </p>
         </form>
       `;
     }
+
+    const encodedVenue = encodeURIComponent(event.venue || "");
+    const embedMapUrl = `https://maps.google.com/maps?q=${encodedVenue}&t=&z=15&ie=UTF8&iwloc=&output=embed`;
+    const externalMapUrl = `https://www.google.com/maps/search/?api=1&query=${encodedVenue}`;
 
     detail.innerHTML = `
       <div class="col-lg-5">
@@ -326,6 +339,32 @@ async function showEventDetails() {
           ${bookingArea}
         </div>
       </div>
+
+      <div class="col-12">
+        <div class="surface-card p-4">
+          <div class="d-flex flex-column flex-sm-row justify-content-between align-items-sm-center gap-2 mb-3">
+            <div>
+              <span class="eyebrow mb-2"><i class="bi bi-map me-1"></i>Venue Map</span>
+              <h2 class="h5 fw-bold mb-0">${escapeHTML(event.venue)}</h2>
+            </div>
+            <a
+              href="${externalMapUrl}"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="btn btn-sm btn-outline-primary"
+            >
+              <i class="bi bi-box-arrow-up-right me-1"></i>Open in Google Maps
+            </a>
+          </div>
+          <iframe
+            class="venue-map-frame"
+            title="Map of ${escapeHTML(event.venue)}"
+            src="${embedMapUrl}"
+            loading="lazy"
+            referrerpolicy="no-referrer-when-downgrade"
+          ></iframe>
+        </div>
+      </div>
     `;
 
     const qtyInput = document.getElementById("quantity");
@@ -336,6 +375,8 @@ async function showEventDetails() {
         totalEl.textContent = formatPrice(event.price * qty);
       });
     }
+
+    setupStaticPaymentGateway(event, maxSeats);
   } catch (error) {
     console.error("Event details error:", error);
     detail.innerHTML = `
@@ -410,6 +451,250 @@ function setupForms() {
   }
 }
 
+function ensurePaymentGatewayModal() {
+  let modalEl = document.getElementById("paymentGatewayModal");
+  if (modalEl) return modalEl;
+
+  const wrapper = document.createElement("div");
+  wrapper.innerHTML = `
+    <div class="modal fade" id="paymentGatewayModal" tabindex="-1" aria-hidden="true">
+      <div class="modal-dialog modal-dialog-centered modal-lg">
+        <div class="modal-content border-0 shadow-lg rounded-4 overflow-hidden">
+          <div class="payment-modal-header p-4 text-white d-flex justify-content-between align-items-center">
+            <div>
+              <div class="d-flex align-items-center gap-2 mb-1">
+                <span class="badge bg-white text-primary fw-bold">EventEase Pay</span>
+                <span class="badge bg-success-subtle text-success border border-success-subtle">
+                  <i class="bi bi-shield-lock-fill me-1"></i>Demo Payment Gateway
+                </span>
+              </div>
+              <h5 class="modal-title fw-bold mb-0">Complete Your Ticket Payment</h5>
+            </div>
+            <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+          </div>
+          <div class="modal-body p-4">
+            <div class="payment-summary-box p-3 rounded-3 mb-4 d-flex flex-column flex-sm-row justify-content-between align-items-sm-center gap-2">
+              <div>
+                <div class="small text-secondary">Order Summary</div>
+                <div class="fw-bold" id="payEventTitle">Event</div>
+                <div class="small text-secondary" id="paySeatSummary">1 seat(s)</div>
+              </div>
+              <div class="text-sm-end">
+                <div class="small text-secondary">Amount Payable</div>
+                <div class="h4 fw-bold text-primary mb-0" id="payTotalAmount">₹0</div>
+              </div>
+            </div>
+            <ul class="nav nav-pills nav-fill gap-2 mb-4" id="paymentMethodTabs" role="tablist">
+              <li class="nav-item" role="presentation">
+                <button class="nav-link active" id="tab-card" data-bs-toggle="pill" data-bs-target="#paneCard" data-payment-method="Card" type="button" role="tab">
+                  <i class="bi bi-credit-card me-1"></i>Debit / Credit Card
+                </button>
+              </li>
+              <li class="nav-item" role="presentation">
+                <button class="nav-link" id="tab-upi" data-bs-toggle="pill" data-bs-target="#paneUpi" data-payment-method="UPI" type="button" role="tab">
+                  <i class="bi bi-upc-scan me-1"></i>UPI
+                </button>
+              </li>
+              <li class="nav-item" role="presentation">
+                <button class="nav-link" id="tab-netbanking" data-bs-toggle="pill" data-bs-target="#paneNetBanking" data-payment-method="Net Banking" type="button" role="tab">
+                  <i class="bi bi-bank me-1"></i>Net Banking
+                </button>
+              </li>
+            </ul>
+            <div class="tab-content mb-3">
+              <div class="tab-pane fade show active" id="paneCard" role="tabpanel">
+                <div class="d-flex justify-content-between align-items-center mb-2">
+                  <span class="small text-secondary">Visa, Mastercard &amp; RuPay supported (Test Mode)</span>
+                  <button type="button" id="fillDemoCardBtn" class="btn btn-sm btn-soft-primary">
+                    <i class="bi bi-magic me-1"></i>Fill Demo Card
+                  </button>
+                </div>
+                <div class="row g-3">
+                  <div class="col-12">
+                    <label class="form-label small fw-semibold" for="cardHolder">Cardholder Name</label>
+                    <input type="text" id="cardHolder" class="form-control" placeholder="e.g. Aarav Sharma" maxlength="80" />
+                  </div>
+                  <div class="col-12">
+                    <label class="form-label small fw-semibold" for="cardNumber">Card Number</label>
+                    <input type="text" id="cardNumber" class="form-control" placeholder="4532 8910 2345 6789" maxlength="19" inputmode="numeric" />
+                  </div>
+                  <div class="col-6">
+                    <label class="form-label small fw-semibold" for="cardExpiry">Expiry (MM/YY)</label>
+                    <input type="text" id="cardExpiry" class="form-control" placeholder="08/29" maxlength="5" />
+                  </div>
+                  <div class="col-6">
+                    <label class="form-label small fw-semibold" for="cardCvv">CVV</label>
+                    <input type="password" id="cardCvv" class="form-control" placeholder="123" maxlength="3" inputmode="numeric" />
+                  </div>
+                </div>
+              </div>
+              <div class="tab-pane fade" id="paneUpi" role="tabpanel">
+                <div class="mb-3">
+                  <div class="small text-secondary mb-2">Quick Select UPI App</div>
+                  <div class="d-flex flex-wrap gap-2">
+                    <button type="button" class="chip-btn" data-upi-sample="student@okicici">GPay</button>
+                    <button type="button" class="chip-btn" data-upi-sample="student@ybl">PhonePe</button>
+                    <button type="button" class="chip-btn" data-upi-sample="student@paytm">Paytm</button>
+                    <button type="button" class="chip-btn" data-upi-sample="student@upi">BHIM</button>
+                  </div>
+                </div>
+                <label class="form-label small fw-semibold" for="upiId">Enter UPI ID</label>
+                <input type="text" id="upiId" class="form-control" placeholder="yourname@okaxis" />
+              </div>
+              <div class="tab-pane fade" id="paneNetBanking" role="tabpanel">
+                <label class="form-label small fw-semibold" for="bankSelect">Select Your Bank</label>
+                <select id="bankSelect" class="form-select">
+                  <option value="">Choose a bank</option>
+                  <option value="State Bank of India">State Bank of India (SBI)</option>
+                  <option value="HDFC Bank">HDFC Bank</option>
+                  <option value="ICICI Bank">ICICI Bank</option>
+                  <option value="Axis Bank">Axis Bank</option>
+                  <option value="Canara Bank">Canara Bank</option>
+                </select>
+              </div>
+            </div>
+            <div id="paymentGatewayError" class="alert alert-danger py-2 small d-none mb-3" role="alert"></div>
+            <div class="d-flex flex-column flex-sm-row justify-content-between align-items-sm-center gap-2 pt-3 border-top">
+              <span class="small text-secondary"><i class="bi bi-info-circle me-1"></i>Static checkout simulation — no real money is deducted.</span>
+              <button type="button" id="confirmPaymentBtn" class="btn btn-primary px-4 py-2">
+                <i class="bi bi-lock-fill me-2"></i>Pay &amp; Confirm Booking
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  `;
+  modalEl = wrapper.firstElementChild;
+  document.body.appendChild(modalEl);
+  return modalEl;
+}
+
+function setupStaticPaymentGateway(event, maxSeats) {
+  const openBtn = document.getElementById("openPaymentGatewayBtn");
+  const bookingForm = document.getElementById("bookingForm");
+  if (!openBtn || !bookingForm) return;
+
+  const modalEl = ensurePaymentGatewayModal();
+
+  const modal = typeof bootstrap !== "undefined" ? bootstrap.Modal.getOrCreateInstance(modalEl) : null;
+  const errorBox = document.getElementById("paymentGatewayError");
+  const confirmBtn = document.getElementById("confirmPaymentBtn");
+  const cardNumber = document.getElementById("cardNumber");
+  const cardExpiry = document.getElementById("cardExpiry");
+  const fillDemoBtn = document.getElementById("fillDemoCardBtn");
+  const upiInput = document.getElementById("upiId");
+  const paymentMethodInput = document.getElementById("paymentMethodInput");
+  const paymentReferenceInput = document.getElementById("paymentReferenceInput");
+
+  function openGatewayModal() {
+    const qtyInput = document.getElementById("quantity");
+    const qty = Math.min(maxSeats, Math.max(1, Number(qtyInput ? qtyInput.value : 1) || 1));
+    if (qtyInput) qtyInput.value = qty;
+
+    document.getElementById("payEventTitle").textContent = event.title;
+    document.getElementById("paySeatSummary").textContent = `${qty} seat(s) × ${formatPrice(event.price)}`;
+    document.getElementById("payTotalAmount").textContent = formatPrice(event.price * qty);
+    clearPayError();
+    if (modal) {
+      modal.show();
+    } else {
+      modalEl.classList.add("show");
+      modalEl.style.display = "block";
+    }
+  }
+
+  function showPayError(message) {
+    if (!errorBox) return;
+    errorBox.textContent = message;
+    errorBox.classList.remove("d-none");
+  }
+
+  function clearPayError() {
+    if (!errorBox) return;
+    errorBox.textContent = "";
+    errorBox.classList.add("d-none");
+  }
+
+  if (cardNumber) {
+    cardNumber.addEventListener("input", () => {
+      const digits = cardNumber.value.replace(/\D/g, "").slice(0, 16);
+      cardNumber.value = digits.replace(/(.{4})/g, "$1 ").trim();
+    });
+  }
+
+  if (cardExpiry) {
+    cardExpiry.addEventListener("input", () => {
+      const digits = cardExpiry.value.replace(/\D/g, "").slice(0, 4);
+      cardExpiry.value = digits.length > 2 ? `${digits.slice(0, 2)}/${digits.slice(2)}` : digits;
+    });
+  }
+
+  if (fillDemoBtn) {
+    fillDemoBtn.addEventListener("click", () => {
+      document.getElementById("cardHolder").value = "Aarav Sharma";
+      cardNumber.value = "4532 8910 2345 6789";
+      cardExpiry.value = "08/29";
+      document.getElementById("cardCvv").value = "123";
+      clearPayError();
+    });
+  }
+
+  modalEl.querySelectorAll("[data-upi-sample]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      if (upiInput) upiInput.value = btn.dataset.upiSample;
+      clearPayError();
+    });
+  });
+
+  openBtn.addEventListener("click", openGatewayModal);
+
+  bookingForm.addEventListener("submit", (e) => {
+    if (event.price > 0 && (!paymentMethodInput.value || !paymentReferenceInput.value)) {
+      e.preventDefault();
+      openGatewayModal();
+    }
+  });
+
+  if (confirmBtn) {
+    confirmBtn.addEventListener("click", () => {
+      clearPayError();
+      const activeTab = modalEl.querySelector("#paymentMethodTabs .nav-link.active");
+      const method = activeTab ? activeTab.dataset.paymentMethod : "Card";
+
+      if (method === "Card") {
+        const holder = document.getElementById("cardHolder").value.trim();
+        const digits = cardNumber.value.replace(/\D/g, "");
+        const expiry = cardExpiry.value.trim();
+        const cvv = document.getElementById("cardCvv").value.trim();
+        if (holder.length < 2) return showPayError("Enter the cardholder name.");
+        if (digits.length !== 16) return showPayError("Enter a valid 16-digit card number (or click Fill Demo Card).");
+        if (!/^(0[1-9]|1[0-2])\/\d{2}$/.test(expiry)) return showPayError("Enter a valid expiry date in MM/YY format.");
+        if (!/^\d{3}$/.test(cvv)) return showPayError("Enter a valid 3-digit CVV.");
+      } else if (method === "UPI") {
+        const upi = upiInput ? upiInput.value.trim() : "";
+        if (!/^[\w.\-]{2,}@[a-zA-Z]{2,}$/.test(upi)) {
+          return showPayError("Enter a valid UPI ID (e.g. student@okicici).");
+        }
+      } else if (method === "Net Banking") {
+        const bank = document.getElementById("bankSelect").value;
+        if (!bank) return showPayError("Please choose your bank to continue.");
+      }
+
+      confirmBtn.disabled = true;
+      confirmBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span>Processing Payment...';
+
+      const txnRef = `TXN-EE-${Math.floor(100000 + Math.random() * 900000)}`;
+      document.getElementById("paymentMethodInput").value = method;
+      document.getElementById("paymentReferenceInput").value = txnRef;
+
+      setTimeout(() => {
+        bookingForm.submit();
+      }, 900);
+    });
+  }
+}
+
 function setupTicketModal() {
   const modal = document.getElementById("ticketModal");
   if (!modal) return;
@@ -426,6 +711,10 @@ function setupTicketModal() {
     document.getElementById("ticketAmount").textContent =
       Number(btn.dataset.amount) === 0 ? "Free" : `₹${Number(btn.dataset.amount).toLocaleString("en-IN")}`;
     document.getElementById("ticketStatus").textContent = btn.dataset.status;
+    const methodEl = document.getElementById("ticketPayMethod");
+    const refEl = document.getElementById("ticketPayRef");
+    if (methodEl) methodEl.textContent = btn.dataset.paymentMethod || "Confirmed";
+    if (refEl) refEl.textContent = btn.dataset.paymentRef || `EE-${String(btn.dataset.bookingId).padStart(5, "0")}`;
   });
 }
 

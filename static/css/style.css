@@ -424,6 +424,76 @@ h5,
   font-size: 2.2rem;
 }
 
+/* Venue Map & Static Payment Gateway */
+.venue-map-frame {
+  width: 100%;
+  height: 260px;
+  border: 0;
+  border-radius: 14px;
+  background: var(--slate-100);
+}
+
+.payment-modal-header {
+  background: linear-gradient(135deg, #1e1b4b, #4f46e5);
+}
+
+.payment-summary-box {
+  background: var(--surface);
+  border: 1px solid var(--slate-200);
+}
+
+/* Charts & Competitive Winners */
+.chart-img {
+  max-height: 360px;
+  object-fit: contain;
+}
+
+.winner-card {
+  border-top: 4px solid var(--brand);
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+.winner-card:hover {
+  transform: translateY(-4px);
+  box-shadow: var(--shadow-md);
+}
+
+.podium-gold {
+  border-top-color: #f59e0b;
+}
+
+.podium-gold .podium-badge {
+  background: #fef3c7;
+  color: #92400e;
+  border: 1px solid #fcd34d;
+}
+
+.podium-silver {
+  border-top-color: #94a3b8;
+}
+
+.podium-silver .podium-badge {
+  background: #f1f5f9;
+  color: #334155;
+  border: 1px solid #cbd5e1;
+}
+
+.podium-bronze {
+  border-top-color: #d97706;
+}
+
+.podium-bronze .podium-badge {
+  background: #ffedd5;
+  color: #9a3412;
+  border: 1px solid #fdba74;
+}
+
+.podium-special .podium-badge {
+  background: var(--brand-soft);
+  color: var(--brand);
+  border: 1px solid #c7d2fe;
+}
+
 /* Footer */
 .site-footer {
   background: #0f172a;

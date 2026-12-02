@@ -10,6 +10,7 @@ Use these verified diagrams, tables, and test cases from the actual EventEase co
 erDiagram
     USERS ||--o{ BOOKINGS : places
     EVENTS ||--o{ BOOKINGS : receives
+    EVENTS ||--o{ EVENT_WINNERS : announces
 
     USERS {
         int user_id PK
@@ -54,6 +55,18 @@ erDiagram
         varchar email
         text message
         timestamp submitted_at
+    }
+
+    EVENT_WINNERS {
+        int winner_id PK
+        int event_id FK
+        varchar winner_name
+        varchar team_or_department
+        varchar position
+        varchar score_or_metric
+        varchar prize
+        text remarks
+        timestamp announced_at
     }
 ```
 
@@ -134,7 +147,7 @@ flowchart TD
 
 ## 5. Software & Hardware Specifications — Chapter 2.3 & 5.2
 
-- **Backend**: Python 3.13, Flask 3.1.3, Werkzeug 3.1.9, python-dotenv 1.2.4
+- **Backend**: Python 3.13, Flask 3.1.3, Werkzeug 3.1.9, python-dotenv 1.2.4, Matplotlib 3.11.2 (for dynamic analytics charts)
 - **Database**: MySQL 8.x (`mysql-connector-python` 26.10.0)
 - **Frontend**: HTML5, CSS3, Bootstrap 5.3.3, Bootstrap Icons 1.11.3, Vanilla JavaScript (ES6+)
 - **Testing**: Python `unittest` & `unittest.mock` (`tests/test_app.py`)
